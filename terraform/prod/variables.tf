@@ -98,3 +98,20 @@ variable "research_ops_cp_restore_test_ip" {
     error_message = "research_ops_cp_restore_test_ip must differ from research_ops_cp_ip."
   }
 }
+
+variable "meas_enabled" {
+  description = "Create the temporary network measurement VM. Disabled by default."
+  type        = bool
+  default     = false
+}
+
+variable "meas_vm_ip" {
+  description = "IPv4 address for the temporary network measurement VM (set TF_VAR_meas_vm_ip only when meas_enabled is true)"
+  type        = string
+  default     = null
+
+  validation {
+    condition     = !var.meas_enabled || (var.meas_vm_ip != null && can(cidrhost("${var.meas_vm_ip}/32", 0)))
+    error_message = "meas_vm_ip must be set to an IPv4 address when meas_enabled is true."
+  }
+}

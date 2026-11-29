@@ -71,3 +71,44 @@ variable "research_ops_people_policy_id" {
   type        = string
   default     = ""
 }
+
+variable "meas_enabled" {
+  description = "Create the temporary network measurement Tunnel, DNS and Access resources. Disabled by default."
+  type        = bool
+  default     = false
+}
+
+variable "meas_tunnel_name" {
+  description = "Name of the dedicated Cloudflare Tunnel for the temporary network measurement VM"
+  type        = string
+  default     = "meas-vm"
+}
+
+variable "meas_hostnames" {
+  description = "Map of temporary measurement route names to public hostnames"
+  type        = map(string)
+  default = {
+    lab-a = "lab-a.seigo2016.com"
+    lab-b = "lab-b.seigo2016.com"
+    lab-c = "lab-c.seigo2016.com"
+    lab-d = "lab-d.seigo2016.com"
+  }
+}
+
+variable "meas_origin_services" {
+  description = "Map of measurement route names (same keys as meas_hostnames) to loopback origins on the temporary VM, e.g. http://127.0.0.1:<port>. Required only when meas_enabled is true."
+  type        = map(string)
+  default     = {}
+}
+
+variable "meas_allowed_ips" {
+  description = "Source CIDRs permitted to reach the temporary network measurement hostnames. Required (non-empty) only when meas_enabled is true; never commit its value."
+  type        = list(string)
+  sensitive   = true
+  default     = []
+
+  validation {
+    condition     = alltrue([for cidr in var.meas_allowed_ips : can(cidrnetmask(cidr))])
+    error_message = "meas_allowed_ips must contain IPv4 or IPv6 CIDR ranges."
+  }
+}

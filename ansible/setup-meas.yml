@@ -1,0 +1,149 @@
+---
+# Provisions the temporary network measurement VM. base.yml is imported first;
+# inventory.meas.example.yml places this host in its legacy hermes-agent group
+# only so the unchanged shared baseline applies to it as well.
+- import_playbook: base.yml
+
+- name: Provision the temporary network measurement VM
+  hosts: meas-vm
+  remote_user: debian
+  become: true
+
+  vars:
+    meas_cloudflared_tunnel_token: "{{ lookup('env', 'MEAS_CLOUDFLARED_TUNNEL_TOKEN') }}"
+
+  pre_tasks:
+    - name: Require the measurement Tunnel token
+      ansible.builtin.assert:
+        that:
+          - meas_cloudflared_tunnel_token | length > 0
+        fail_msg: >-
+          Set MEAS_CLOUDFLARED_TUNNEL_TOKEN from the sensitive Terraform
+          output before running this playbook.
+
+    - name: Require the LAN CIDR allowed to use SSH
+      ansible.builtin.assert:
+        that:
+          - meas_lan_cidr | default('') | length > 0
+        fail_msg: Set MEAS_LAN_CIDR before running this playbook.
+
+  roles:
+    - role: cloudflared
+      vars:
+        cloudflared_tunnel_token: "{{ meas_cloudflared_tunnel_token }}"
+
+  tasks:
+    - name: Ensure /etc/apt/keyrings exists
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+
+    - name: Add Docker official GPG key
+      ansible.builtin.get_url:
+        url: https://download.docker.com/linux/debian/gpg
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+        force: false
+
+    - name: Add Docker apt repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/docker.list
+        mode: "0644"
+        content: |
+          deb [arch={{ ansible_architecture | replace('x86_64', 'amd64') | replace('aarch64', 'arm64') }} signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian {{ ansible_distribution_release }} stable
+
+    - name: Add NodeSource GPG key for Node.js 22
+      ansible.builtin.get_url:
+        url: https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key
+        dest: /etc/apt/keyrings/nodesource.asc
+        mode: "0644"
+        force: false
+
+    - name: Add Node.js 22 apt repository
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/nodesource.list
+        mode: "0644"
+        content: |
+          deb [signed-by=/etc/apt/keyrings/nodesource.asc] https://deb.nodesource.com/node_22.x nodistro main
+
+    - name: Install Docker Engine, Compose plugin and Node.js 22
+      ansible.builtin.apt:
+        name:
+          - docker-ce
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+          - nodejs
+        state: present
+        update_cache: true
+
+    - name: Ensure Docker daemon is enabled and running
+      ansible.builtin.systemd_service:
+        name: docker
+        enabled: true
+        state: started
+
+    - name: Read installed Node.js version
+      ansible.builtin.command: node --version
+      register: meas_node_version
+      changed_when: false
+
+    - name: Assert Node.js 22 or newer
+      ansible.builtin.assert:
+        that:
+          - meas_node_version.stdout | regex_replace('^v', '') is version('22.0.0', '>=')
+        fail_msg: "Expected Node.js 22 or newer, got {{ meas_node_version.stdout }}"
+
+    - name: Install UFW for the SSH-only inbound policy
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+
+    - name: Read UFW status before configuring it
+      ansible.builtin.command: ufw status
+      register: meas_ufw_status
+      changed_when: false
+
+    - name: Refuse to overwrite an existing firewall ruleset
+      ansible.builtin.assert:
+        that:
+          - "'Status: inactive' in meas_ufw_status.stdout"
+        fail_msg: >-
+          UFW is already active; review its rules manually rather than
+          changing an existing firewall ruleset with this disposable-VM playbook.
+
+    - name: Deny inbound traffic by default
+      ansible.builtin.command: ufw default deny incoming
+      changed_when: false
+
+    - name: Allow outbound traffic for system updates and the Tunnel
+      ansible.builtin.command: ufw default allow outgoing
+      changed_when: false
+
+    - name: Allow SSH only from the measurement LAN
+      ansible.builtin.command:
+        argv:
+          - ufw
+          - allow
+          - from
+          - "{{ meas_lan_cidr }}"
+          - to
+          - any
+          - port
+          - "22"
+          - proto
+          - tcp
+      register: meas_ufw_ssh_rule
+      changed_when: "'Rule added' in meas_ufw_ssh_rule.stdout"
+
+    - name: Enable the SSH-only inbound firewall
+      ansible.builtin.command: ufw --force enable
+      changed_when: "'Firewall is active and enabled' not in meas_ufw_status.stdout"
+
+    - name: Document loopback-only measurement origins
+      ansible.builtin.debug:
+        msg: >-
+          Measurement HTTP origins must bind only to 127.0.0.1.
+          UFW opens no measurement ports; cloudflared is the only path to them.

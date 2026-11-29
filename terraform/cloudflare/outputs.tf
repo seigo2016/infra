@@ -52,3 +52,19 @@ output "monitor_access" {
   }
   sensitive = true
 }
+
+output "meas_tunnel_id" {
+  description = "ID of the temporary network measurement Tunnel, or null when it is not created"
+  value       = one(values(cloudflare_zero_trust_tunnel_cloudflared.meas)[*].id)
+}
+
+output "meas_tunnel_token" {
+  description = "Connector token for the temporary network measurement VM; pass it to Ansible via MEAS_CLOUDFLARED_TUNNEL_TOKEN"
+  value       = one(values(data.cloudflare_zero_trust_tunnel_cloudflared_token.meas)[*].token)
+  sensitive   = true
+}
+
+output "meas_hostnames" {
+  description = "Public hostnames for the temporary network measurement VM"
+  value       = var.meas_hostnames
+}
