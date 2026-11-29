@@ -31,6 +31,7 @@
           - "{{ ansible_playbook_python }}"
           - "{{ playbook_dir }}/files/research_ops_overview_roots.py"
           - "{{ research_ops_overview_local_bridge }}"
+          - "{{ research_ops_access_observe_only | to_json }}"
       delegate_to: localhost
       become: false
       check_mode: false
