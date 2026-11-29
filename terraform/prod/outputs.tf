@@ -12,3 +12,8 @@ output "research_ops_cp_restore_test_ip" {
   description = "IP address of the research-ops-cp restore rehearsal VM, or null when it is not created"
   value       = one(module.research_ops_cp_restore_test[*].ip)
 }
+
+output "meas_vm_ip" {
+  description = "IP address of the temporary network measurement VM, or null when it is not created"
+  value       = one(module.meas_vm[*].ip)
+}

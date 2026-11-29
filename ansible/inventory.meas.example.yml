@@ -1,0 +1,23 @@
+# Example inventory for the temporary network measurement VM. It contains no
+# addresses or secrets: set TF_VAR_meas_vm_ip, MEAS_LAN_CIDR and the optional
+# SSH/jump-host environment variables before use. The hermes-agent membership
+# is only an alias required by the existing base.yml target.
+all:
+  vars:
+    ansible_user: debian
+    ansible_ssh_private_key_file: "{{ lookup('env', 'MEAS_VM_SSH_KEY') | default('~/.ssh/id_ed25519_meas_vm', true) }}"
+    meas_lan_cidr: "{{ lookup('env', 'MEAS_LAN_CIDR') }}"
+    meas_jump_host: "{{ lookup('env', 'ANSIBLE_JUMP_HOST') | default('ss', true) }}"
+    ansible_ssh_common_args: >-
+      {{ '' if meas_jump_host == 'none' else '-o ProxyJump=' ~ meas_jump_host }}
+      -o StrictHostKeyChecking=accept-new
+  children:
+    # base.yml has this pre-existing group name. Keeping the alias here avoids
+    # changing that shared baseline just for this disposable VM.
+    hermes-agent:
+      hosts:
+        meas-vm: {}
+    meas-vm:
+      hosts:
+        meas-vm:
+          ansible_host: "{{ lookup('env', 'TF_VAR_meas_vm_ip') }}"

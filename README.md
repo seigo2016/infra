@@ -74,6 +74,31 @@ ssh -J ss debian@"$TF_VAR_hermes_agent_ip" \
 秘密管理は SOPS+age への移行が ToBe (`hermes-agent` repo の
 `docs/standards/secrets-management.md` 参照)、現状は手動投入が暫定措置。
 
+### 一時の network 測定用 VM
+
+この VM と専用 Tunnel は通常は作成されない。作成時だけ次を export し、`terraform/prod`
+と `terraform/cloudflare` の両方で apply する。`meas_allowed_ips` は sensitive で、作成時だけ
+必須になる。値を tfvars や inventory に書かない。
+
+```bash
+export TF_VAR_meas_enabled=true
+export TF_VAR_meas_vm_ip="<measurement-vm-ip>"
+export TF_VAR_meas_allowed_ips='["<allowed-source-cidr>"]'
+export TF_VAR_meas_origin_services='{"lab-a":"http://127.0.0.1:<port>", ...}'   # terraform/cloudflare
+```
+
+Cloudflare の sensitive output `meas_tunnel_token` を
+`MEAS_CLOUDFLARED_TUNNEL_TOKEN` として環境に渡してから、
+`ansible/inventory.meas.example.yml` をコピーして必要な環境変数を設定し、
+`ansible/setup-meas.yml` を実行する。測定用 HTTP origin は VM の loopback（127.0.0.1）
+にだけ bind し、inbound は測定 LAN からの SSH だけを許可する。
+
+終了時は `TF_VAR_meas_enabled=false` にして両方で apply すると、この一時の VM と
+専用 edge resource を削除できる。
+
+IP のみを login なしで通すため、Access policy は IP CIDR selector を含む `bypass` を使う。
+Cloudflare provider v5.28.1 の [`cloudflare_zero_trust_access_policy` schema](https://registry.terraform.io/providers/cloudflare/cloudflare/5.28.1/docs/resources/zero_trust_access_policy) は `bypass` と `ip` selector を提供し、[Cloudflare Access policy documentation](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/) は Bypass が一致する traffic の Access enforcement を無効化すると説明している。従って指定 CIDR だけが非対話で origin に届き、それ以外は Access の default deny のままになる。
+
 ### MCP サーバプロビジョニング
 
 `ansible/setup-mcp-servers.yml` は Hermes VM 上に MCP server 群を `uv_python_service`
