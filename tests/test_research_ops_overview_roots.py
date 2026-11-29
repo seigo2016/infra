@@ -59,12 +59,33 @@ class OverviewRootsTests(unittest.TestCase):
 
     def test_user_bus_failure_returns_error_not_an_empty_map(self):
         bad = subprocess.CalledProcessError(1, ['busctl'], stderr=b'a value this must not print')
-        with patch.object(sys, 'argv', ['derive', 'local']), patch.object(derive.subprocess, 'run', side_effect=bad), \
+        with patch.object(sys, 'argv', ['derive', 'local', '["local","remote"]']), patch.object(derive.subprocess, 'run', side_effect=bad), \
                 patch('builtins.print') as output:
             self.assertEqual(derive.main(), 1)
             printed = ' '.join(str(call.args) for call in output.call_args_list)
             self.assertNotIn('this must not print', printed)
             self.assertNotIn('[]', printed)
+
+
+    def test_private_remote_registration_is_optional_and_not_resolved_locally(self):
+        f = self.base / 'bindings.json'
+        self.assertEqual(derive.remote_bindings(f, {'remote'}), [])
+        row = {'host':'remote','root':'/NotMounted/checkout','project_id':PROJECT}
+        f.write_text(json.dumps([row])); f.chmod(0o600)
+        self.assertEqual(derive.remote_bindings(f, {'remote'}), [row])
+        with self.assertRaises(ValueError):
+            derive.remote_bindings(f, {'not-remote'})
+        f.write_text(json.dumps([row,row]))
+        with self.assertRaises(ValueError):
+            derive.remote_bindings(f, {'remote'})
+
+    def test_cannot_read_remote_registrations_from_a_shared_file_or_symlink(self):
+        f = self.base / 'bindings.json'; f.write_text('[]'); f.chmod(0o644)
+        with self.assertRaises(ValueError):
+            derive.remote_bindings(f, {'remote'})
+        f.chmod(0o600); link = self.base / 'symlink'; link.symlink_to(f)
+        with self.assertRaises(OSError):
+            derive.remote_bindings(link, {'remote'})
 
 
 if __name__ == '__main__':
