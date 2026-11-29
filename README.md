@@ -88,9 +88,10 @@ export TF_VAR_meas_origin_services='{"lab-a":"http://127.0.0.1:<port>", ...}'   
 ```
 
 Cloudflare の sensitive output `meas_tunnel_token` を
-`MEAS_CLOUDFLARED_TUNNEL_TOKEN` として環境に渡してから、
-`ansible/inventory.meas.example.yml` をコピーして必要な環境変数を設定し、
-`ansible/setup-meas.yml` を実行する。測定用 HTTP origin は VM の loopback（127.0.0.1）
+`MEAS_CLOUDFLARED_TUNNEL_TOKEN` として環境に渡し、`MEAS_LAN_CIDR`（VM へ SSH を通す範囲）を
+設定してから、`ansible-playbook -i ansible/inventory.meas.example.yml ansible/setup-meas.yml` を
+実行する。inventory は値を環境変数からだけ読むので、コピーや編集は要らない。SSH の鍵は
+`SSH_PRIVATE_KEY_PATH`（`MEAS_VM_SSH_KEY` で上書きできる）。測定用 HTTP origin は VM の loopback（127.0.0.1）
 にだけ bind し、inbound は測定 LAN からの SSH だけを許可する。
 
 終了時は `TF_VAR_meas_enabled=false` にして両方で apply すると、この一時の VM と

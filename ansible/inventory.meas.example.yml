@@ -5,7 +5,9 @@
 all:
   vars:
     ansible_user: debian
-    ansible_ssh_private_key_file: "{{ lookup('env', 'MEAS_VM_SSH_KEY') | default('~/.ssh/id_ed25519_meas_vm', true) }}"
+    # The VM is built with TF_VAR_ssh_public_key_path, so the matching private key is
+    # SSH_PRIVATE_KEY_PATH (.env) unless MEAS_VM_SSH_KEY overrides it.
+    ansible_ssh_private_key_file: "{{ lookup('env', 'MEAS_VM_SSH_KEY') | default(lookup('env', 'SSH_PRIVATE_KEY_PATH'), true) }}"
     meas_lan_cidr: "{{ lookup('env', 'MEAS_LAN_CIDR') }}"
     meas_jump_host: "{{ lookup('env', 'ANSIBLE_JUMP_HOST') | default('ss', true) }}"
     ansible_ssh_common_args: >-
