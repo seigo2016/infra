@@ -188,5 +188,17 @@ class ProductionGuardTests(unittest.TestCase):
         self.assertIn('ip_address     = var.research_ops_cp_restore_test_ip', block)
 
 
+class AppReleaseScopeTests(unittest.TestCase):
+    def test_app_release_keeps_identity_checks_and_does_not_run_provisioning_roles(self):
+        play = load(SETUP)[0]
+        guard = task(play['pre_tasks'], 'Refuse the restore rehearsal VM')
+        self.assertIn('always', guard['tags'])
+        binding = task(play['pre_tasks'], "Derive overview bindings from the controller's installed Bridge")
+        self.assertIn('research_ops_release', binding['tags'])
+        tagged = [r for r in play['roles'] if 'research_ops_release' in r.get('tags', [])]
+        self.assertEqual(role_names({'roles': tagged}), ['research_ops_release','bun_service','bun_service'])
+        self.assertEqual([r['vars']['bun_service_name'] for r in tagged[1:]], ['research-ops-api','research-ops-engine'])
+
+
 if __name__ == '__main__':
     unittest.main()

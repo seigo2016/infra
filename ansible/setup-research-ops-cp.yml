@@ -7,6 +7,7 @@
 #   .venv-ansible/bin/ansible-playbook -i ansible/inventory.research-ops-cp.yml \
 #     ansible/setup-research-ops-cp.yml --ask-vault-pass
 #
+# On an existing VM add --tags research_ops_release to update the app only.
 # Backup timers stay as they are unless -e backup_timers_enabled=true|false.
 # On a rebuilt VM run ansible/restore-research-ops-cp.yml first
 # (docs/standards/research-ops-cp-restore.md).
@@ -38,6 +39,7 @@
       changed_when: false
       no_log: true
       register: research_ops_overview_discovery
+      tags: [research_ops_release]
       when: (research_ops_overview_local_bridge | default('') | length) > 0
 
   roles:
@@ -50,9 +52,11 @@
     - role: pgbackrest
     - role: pg_dump_backup
     - role: research_ops_release
+      tags: [research_ops_release]
       vars:
         research_ops_overview_project_roots: "{{ (research_ops_overview_discovery.stdout | default('[]')) | from_json }}"
     - role: bun_service
+      tags: [research_ops_release]
       vars:
         bun_service_name: research-ops-api
         bun_service_description: research-ops Control Plane API
@@ -68,6 +72,7 @@
         bun_service_enabled: "{{ research_ops_api_enabled }}"
         bun_service_restart: "{{ research_ops_release_changed | default(false) }}"
     - role: bun_service
+      tags: [research_ops_release]
       vars:
         bun_service_name: research-ops-engine
         bun_service_description: research-ops Control Plane engine (dispatch, outbox, reconciler)
