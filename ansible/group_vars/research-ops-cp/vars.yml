@@ -11,7 +11,7 @@ research_ops_user: research-ops
 research_ops_home: /opt/research-ops
 # Full commit SHA of the research-ops repository to deploy. The local clone is
 # $RESEARCH_OPS_REPO on the machine that runs Ansible.
-research_ops_git_version: "bdbd99f8fa6334288480983de09c7f57b18a59fc"
+research_ops_git_version: "d635de71b5bb7f2b0091239c790b43cdf952c1b0"
 research_ops_app_subdir: control-plane
 research_ops_api_port: 4100
 # Present after a restore; the engine (dispatch) stays down until it is removed.
@@ -65,5 +65,7 @@ research_ops_access_observe_only: ["bridge-1", "bridge-mac"]
 research_ops_overview_local_bridge: "bridge-1"
 # bridge-1 (WSL) runs the PI-approved operations on WSL and, over ssh, on lab. Mac is not listed.
 research_ops_operation_runners: {"bridge-1": ["wsl", "lab"]}
+# The Mac Chair runs Tasks for its one project only; other projects, directives and host operations stay closed (PI 2026-12-03).
+research_ops_project_chairs: {"bridge-mac": ["06b0f538-611f-4cb5-b109-6ab8c1eb8c75"]}
 # The PI creates this in KeePassXC and adds it to the vault; agents never generate or read it.
 research_ops_totp_secret: "{{ vault_research_ops_totp_secret | default('') }}"
