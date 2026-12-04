@@ -26,7 +26,9 @@
     # upstream Docker tool backend can run containers for agent sessions.
     # WARNING: docker group membership is effectively root on the host; the
     # blast radius of a compromised hermes process is the whole VM.
-    hermes_docker_access: true
+    # Off: the terminal backend is `local`, and agent-mail-sender relies on the
+    # hermes user not being root-equivalent (seigo2016/agent-mail docs/hermes-send.md §10).
+    hermes_docker_access: false
 
   tasks:
     # ----- Docker (Hermes-only need: Docker tool backend for agent sessions) -----
@@ -86,6 +88,15 @@
         groups: docker
         append: yes
       when: hermes_docker_access | bool
+
+    - name: Revoke hermes access to Docker socket when not opted in
+      ansible.builtin.command: gpasswd -d {{ hermes_user }} docker
+      register: hermes_docker_revoke
+      changed_when: hermes_docker_revoke.rc == 0
+      # rc 3: not a member.
+      failed_when: hermes_docker_revoke.rc not in [0, 3]
+      when: not (hermes_docker_access | bool)
+      # A running hermes-gateway keeps the group until it restarts.
 
     - name: Download uv installer
       ansible.builtin.get_url:
