@@ -112,3 +112,27 @@ variable "meas_allowed_ips" {
     error_message = "meas_allowed_ips must contain IPv4 or IPv6 CIDR ranges."
   }
 }
+
+variable "sensorpi_enabled" {
+  description = "Create the Tunnel, DNS record and Access application for SSH to the sensorpi Raspberry Pi"
+  type        = bool
+  default     = false
+}
+
+variable "sensorpi_tunnel_name" {
+  description = "Name of the dedicated Cloudflare Tunnel for the sensorpi Raspberry Pi"
+  type        = string
+  default     = "sensorpi"
+}
+
+variable "sensorpi_ssh_hostname" {
+  description = "Public hostname for SSH to the sensorpi Raspberry Pi. Keep it one label under the zone (Universal SSL does not cover deeper names)."
+  type        = string
+  default     = "ssh-sensorpi.seigo2016.com"
+}
+
+variable "sensorpi_people_policy_id" {
+  description = "ID of an existing reusable Access policy that admits only the owner with a browser login (managed outside this module). Required when sensorpi_enabled is true."
+  type        = string
+  default     = ""
+}

@@ -68,3 +68,19 @@ output "meas_hostnames" {
   description = "Public hostnames for the temporary network measurement VM"
   value       = var.meas_hostnames
 }
+
+output "sensorpi_tunnel_id" {
+  description = "ID of the sensorpi Tunnel, or null when it is not created"
+  value       = one(values(cloudflare_zero_trust_tunnel_cloudflared.sensorpi)[*].id)
+}
+
+output "sensorpi_tunnel_token" {
+  description = "Connector token for cloudflared on the sensorpi Pi; give it to the kit's bootstrap as TUNNEL_TOKEN_FILE"
+  value       = one(values(data.cloudflare_zero_trust_tunnel_cloudflared_token.sensorpi)[*].token)
+  sensitive   = true
+}
+
+output "sensorpi_ssh_hostname" {
+  description = "Hostname for cloudflared access ssh to the sensorpi Pi, or null when it is not created"
+  value       = var.sensorpi_enabled ? var.sensorpi_ssh_hostname : null
+}

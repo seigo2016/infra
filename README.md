@@ -100,6 +100,31 @@ Cloudflare の sensitive output `meas_tunnel_token` を
 IP のみを login なしで通すため、Access policy は IP CIDR selector を含む `bypass` を使う。
 Cloudflare provider v5.28.1 の [`cloudflare_zero_trust_access_policy` schema](https://registry.terraform.io/providers/cloudflare/cloudflare/5.28.1/docs/resources/zero_trust_access_policy) は `bypass` と `ip` selector を提供し、[Cloudflare Access policy documentation](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/) は Bypass が一致する traffic の Access enforcement を無効化すると説明している。従って指定 CIDR だけが非対話で origin に届き、それ以外は Access の default deny のままになる。
 
+### sensorpi の Raspberry Pi への SSH
+
+センサー共有の実験（`seigo2016/sensorpi`）に使う自宅の Raspberry Pi 用に、専用の Tunnel を
+`terraform/cloudflare/sensorpi.tf` で作る。経路は `ssh-sensorpi.seigo2016.com` → Pi の
+`ssh://localhost:22` の 1 本だけで、Access は既存の account policy「Private」だけを通す
+（service token は作らない。policy が reusable の allow でなければ plan で止まる）。
+cloudflared も Access の token を確かめる（research-ops と同じ）。長く動かす機材なので、
+meas と違って `terraform.tfvars` で有効にしてある。
+
+```bash
+cd terraform/cloudflare && terraform plan && terraform apply
+(umask 077; rm -f ~/sensorpi-tunnel.token; terraform output -raw sensorpi_tunnel_token > ~/sensorpi-tunnel.token)
+scp ~/sensorpi-tunnel.token <user>@sensorpi.local:tunnel.token && rm ~/sensorpi-tunnel.token
+```
+
+Pi 側は Ansible ではなく sensorpi のキットが入れる（家の中から
+`ssh <user>@sensorpi.local 'cd sensorpi && TUNNEL_TOKEN_FILE=~/tunnel.token setup/bootstrap.sh; rm -f ~/tunnel.token'`。
+sudo を付けない。手順は sensorpi の `kit/README.md` 4 章「家の外から入る」）。入れ方は
+`ansible/roles/cloudflared` と同じ（Cloudflare の apt repository、root だけが読める
+`/etc/cloudflared/tunnel-token.env`、`--no-autoupdate` の unit）。クライアントは
+`cloudflared access ssh --hostname %h` を ProxyCommand に使う（sensorpi の `kit/mac/ssh_config.example`）。
+
+実験が終わったら、Pi で `sudo systemctl disable --now cloudflared` を流してから
+`sensorpi_enabled = false` にして apply すると、この Tunnel と DNS と Access application が消える。
+
 ### MCP サーバプロビジョニング
 
 `ansible/setup-mcp-servers.yml` は Hermes VM 上に MCP server 群を `uv_python_service`
