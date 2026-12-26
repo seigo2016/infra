@@ -17,7 +17,7 @@ spec:
       - name: ghcr-registry-secret-ps2bot
       containers:
       - name: ps2bot
-        image: ghcr.io/seigo2016/ps2bot:latest@sha256:7d0f6db487855d4f85f99e7e1902b661aaba3549013b69218edaf23563de662d # {"$imagepolicy": "flux-system:ps2bot"}
+        image: ghcr.io/seigo2016/ps2bot:latest@sha256:19d935c3da7e5726d48a5a9edf76254efa7b0b822f45a0c4223d6611b067b961 # {"$imagepolicy": "flux-system:ps2bot"}
         env:
         - name: token
           valueFrom:
