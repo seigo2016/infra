@@ -15,13 +15,9 @@ SCRIPT = Path(__file__).with_name("backup.sh")
 
 class BackupTest(unittest.TestCase):
     def start_sidecar(self):
-        bindir = self.root / "sidecar"
-        bindir.mkdir(exist_ok=True)
-        stub = bindir / "sleep"
-        stub.write_text('#!/bin/sh\necho "$1"\nexit 42\n')
-        stub.chmod(0o755)
-        env = dict(self.env, PATH=str(bindir) + ":" + self.env["PATH"])
-        result = subprocess.run(["sh", str(SCRIPT)], env=env,
+        # Some BusyBox shells resolve sleep internally before consulting PATH.
+        harness = 'sleep() { echo "$1"; exit 42; }; . "$0"'
+        result = subprocess.run(["sh", "-c", harness, str(SCRIPT)], env=self.env,
                                 capture_output=True, text=True, timeout=20)
         self.assertEqual(result.returncode, 42, result.stderr)
         return int(result.stdout)
@@ -157,17 +153,8 @@ class BackupTest(unittest.TestCase):
 
     def test_publish_failure_in_recurring_mode_never_prunes(self):
         old = self.seed()
-        bindir = self.root / "bin"
-        bindir.mkdir()
-        for name, body in {
-            "mv": "exit 1",
-            "sleep": "exit 42",
-        }.items():
-            stub = bindir / name
-            stub.write_text("#!/bin/sh\n" + body + "\n")
-            stub.chmod(0o755)
-        self.env["PATH"] = str(bindir) + ":" + self.env["PATH"]
-        result = subprocess.run(["sh", str(SCRIPT)], env=self.env,
+        harness = 'mv() { return 1; }; sleep() { exit 42; }; . "$0"'
+        result = subprocess.run(["sh", "-c", harness, str(SCRIPT)], env=self.env,
                                 capture_output=True, text=True, timeout=20)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publishing snapshot failed", result.stderr)
