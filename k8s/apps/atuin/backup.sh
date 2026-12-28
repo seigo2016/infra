@@ -12,6 +12,30 @@ valid() {
   [ "$result" = ok ]
 }
 
+# Only inspect regular files with generated names, including legacy daily copies.
+snapshots() {
+  find . -maxdepth 1 -type f -name 'atuin-*.db' |
+    grep -E '^\./atuin-[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{6}Z-[A-Za-z0-9]+)?\.db$' |
+    sort -r
+}
+
+# Resume the daily schedule across restarts. Never defer on a future timestamp.
+startup_delay() (
+  [ -s "$DB_PATH" ] && [ -d "$BACKUP_DIR" ] || exit 0
+  cd "$BACKUP_DIR" || exit 1
+  now=$(date +%s) || exit 1
+  snapshots | (
+    delay=0
+    while IFS= read -r file; do
+      modified=$(stat -c %Y "$file") || continue
+      remaining=$((modified + 86400 - now))
+      [ "$remaining" -gt "$delay" ] && [ "$remaining" -le 86400 ] || continue
+      if valid "$file"; then delay=$remaining; fi
+    done
+    echo "$delay"
+  )
+)
+
 snapshot() (
   # A subshell confines traps and working directory to this attempt.
   set -eu
@@ -42,9 +66,7 @@ snapshot() (
   # Keep at least three integrity-checked generations, regardless of their age.
   # Invalid snapshots are preserved for operator inspection and do not count.
   cd "$BACKUP_DIR" || exit 1
-  find . -maxdepth 1 -type f -name 'atuin-*.db' |
-    grep -E '^./atuin-[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{6}Z-[A-Za-z0-9]+)?\.db$' |
-    sort -r |
+  snapshots |
     (
       kept=0
       while IFS= read -r file; do
@@ -66,7 +88,12 @@ snapshot() (
 case "${1:-}" in
   --once) snapshot ;;
   "")
-    # Run immediately so frequent pod restarts cannot starve backups.
+    delay=$(startup_delay) || { log "ERROR cannot determine snapshot age"; delay=0; }
+    if [ "${delay:-0}" -gt 0 ]; then
+      log "INFO recent verified snapshot; next backup in $delay seconds"
+      sleep "$delay" &
+      wait $!
+    fi
     while true; do
       if ! snapshot; then
         log "ERROR backup attempt failed; retrying in one hour"

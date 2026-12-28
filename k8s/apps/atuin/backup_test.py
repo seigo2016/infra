@@ -14,6 +14,50 @@ SCRIPT = Path(__file__).with_name("backup.sh")
 
 
 class BackupTest(unittest.TestCase):
+    def start_sidecar(self):
+        bindir = self.root / "sidecar"
+        bindir.mkdir(exist_ok=True)
+        stub = bindir / "sleep"
+        stub.write_text('#!/bin/sh\necho "$1"\nexit 42\n')
+        stub.chmod(0o755)
+        env = dict(self.env, PATH=str(bindir) + ":" + self.env["PATH"])
+        result = subprocess.run(["sh", str(SCRIPT)], env=env,
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 42, result.stderr)
+        return int(result.stdout)
+
+    def test_restarts_wait_only_until_next_due_time(self):
+        self.assertEqual(self.start_sidecar(), 86400)
+        snapshot, = self.backups.iterdir()
+        os.utime(snapshot, (time.time() - 82800,) * 2)
+        for _ in range(12):
+            self.assertAlmostEqual(self.start_sidecar(), 3600, delta=30)
+        self.assertEqual(list(self.backups.iterdir()), [snapshot])
+
+    def test_recent_invalid_or_untrusted_files_do_not_delay_backup(self):
+        (self.backups / "atuin-2020-01-01.db").write_bytes(b"broken")
+        (self.backups / "atuin-2020-01-02.db").symlink_to(self.db)
+        self.create_db(self.backups / "atuin-manual.db")
+        future = self.backups / "atuin-2020-01-03.db"
+        self.create_db(future)
+        os.utime(future, (time.time() + 3600,) * 2)
+        self.assertEqual(self.start_sidecar(), 86400)
+        self.assertEqual(len(list(self.backups.iterdir())), 5)
+
+    def test_legacy_snapshot_expires_after_a_day(self):
+        legacy, = self.seed(1)
+        os.utime(legacy, (time.time() - 43200,) * 2)
+        self.assertAlmostEqual(self.start_sidecar(), 43200, delta=30)
+        os.utime(legacy, (time.time() - 86401,) * 2)
+        self.assertEqual(self.start_sidecar(), 86400)
+        self.assertEqual(len(list(self.backups.iterdir())), 2)
+
+    def test_missing_source_retries_hourly_even_after_recent_success(self):
+        self.assertEqual(self.run_backup().returncode, 0)
+        self.db.unlink()
+        self.assertEqual(self.start_sidecar(), 3600)
+        self.assertFalse(self.db.exists())
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

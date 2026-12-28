@@ -1,7 +1,15 @@
 # Atuin local snapshots
 
-The backup sidecar runs `backup.sh` immediately at startup, then every 24 hours
-after success (every hour after failure). It uses SQLite `VACUUM INTO` with a
+The sidecar checks for a recent, integrity-verified snapshot at startup.
+It waits only until 24 hours after the newest valid modification time, so
+restarts neither duplicate snapshots nor reset the daily schedule. This assumes
+snapshot modification times are preserved. Future timestamps are ignored.
+Without a recent valid copy it runs immediately. A missing or empty source
+also triggers an immediate attempt so the failure is logged. Subsequent runs
+are scheduled 24 hours after success or one hour after failure. Manual
+`sh backup.sh --once` bypasses the startup delay and runs retention on success.
+
+It uses SQLite `VACUUM INTO` with a
 30-second lock timeout so committed WAL data is included. It never creates a
 missing source database.
 
@@ -35,7 +43,7 @@ Monitor space and configure a separate off-PVC backup as a distinct operation.
 
 Requires Python 3 and the SQLite CLI on PATH. Tests use disposable temporary
 databases only and cover WAL, failure/no-pruning, integrity/publication failure,
-minimum retention, recent files, repeated runs, missing source, and unrelated files.
+minimum retention, recent files, restart scheduling, manual runs, missing source, and unrelated files.
 
 ```sh
 python -m unittest discover -s k8s/apps/atuin -p '*_test.py' -v
